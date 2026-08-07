@@ -184,4 +184,128 @@ describe("post endpoints", () => {
     expect(response.status).toBe(404);
     expect(response.body.message).toBe("Route not found");
   });
+
+  it("supports categories listing", async () => {
+    const registerRes = await request(app).post("/api/auth/register").send({
+      name: "Category User",
+      email: "category@example.com",
+      password: "secret123",
+    });
+
+    await request(app)
+      .post("/api/posts")
+      .set("Authorization", `Bearer ${registerRes.body.token}`)
+      .send({
+        title: "Data post",
+        excerpt: "A long enough excerpt for data post",
+        content: "A valid content block for category testing in the API route.",
+        category: "Data",
+      });
+
+    const categoriesRes = await request(app).get("/api/posts/categories");
+
+    expect(categoriesRes.status).toBe(200);
+    expect(categoriesRes.body.categories).toContain("Data");
+  });
+
+  it("supports comment create and delete by owner", async () => {
+    const registerRes = await request(app).post("/api/auth/register").send({
+      name: "Commenter",
+      email: "commenter@example.com",
+      password: "secret123",
+    });
+
+    const postRes = await request(app)
+      .post("/api/posts")
+      .set("Authorization", `Bearer ${registerRes.body.token}`)
+      .send({
+        title: "Post for comments",
+        excerpt: "A long enough excerpt for comments test",
+        content: "A valid content body to enable comments and ownership checks.",
+      });
+
+    const commentRes = await request(app)
+      .post(`/api/posts/${postRes.body.post.id}/comments`)
+      .set("Authorization", `Bearer ${registerRes.body.token}`)
+      .send({ content: "Great post!" });
+
+    expect(commentRes.status).toBe(201);
+
+    const deleteRes = await request(app)
+      .delete(`/api/posts/${postRes.body.post.id}/comments/${commentRes.body.comment.id}`)
+      .set("Authorization", `Bearer ${registerRes.body.token}`);
+
+    expect(deleteRes.status).toBe(204);
+  });
+
+  it("blocks deleting someone else's comment", async () => {
+    const ownerRes = await request(app).post("/api/auth/register").send({
+      name: "Owner",
+      email: "owner@example.com",
+      password: "secret123",
+    });
+
+    const commenterRes = await request(app).post("/api/auth/register").send({
+      name: "Commenter",
+      email: "commenter2@example.com",
+      password: "secret123",
+    });
+
+    const outsiderRes = await request(app).post("/api/auth/register").send({
+      name: "Outsider",
+      email: "outsider@example.com",
+      password: "secret123",
+    });
+
+    const postRes = await request(app)
+      .post("/api/posts")
+      .set("Authorization", `Bearer ${ownerRes.body.token}`)
+      .send({
+        title: "Post for comment ownership",
+        excerpt: "A long enough excerpt for comment ownership",
+        content: "A valid content body to test forbidden comment deletion scenario.",
+      });
+
+    const commentRes = await request(app)
+      .post(`/api/posts/${postRes.body.post.id}/comments`)
+      .set("Authorization", `Bearer ${commenterRes.body.token}`)
+      .send({ content: "I commented first" });
+
+    const forbiddenDelete = await request(app)
+      .delete(`/api/posts/${postRes.body.post.id}/comments/${commentRes.body.comment.id}`)
+      .set("Authorization", `Bearer ${outsiderRes.body.token}`);
+
+    expect(forbiddenDelete.status).toBe(403);
+  });
+
+  it("supports like toggling", async () => {
+    const registerRes = await request(app).post("/api/auth/register").send({
+      name: "Liker",
+      email: "liker@example.com",
+      password: "secret123",
+    });
+
+    const postRes = await request(app)
+      .post("/api/posts")
+      .set("Authorization", `Bearer ${registerRes.body.token}`)
+      .send({
+        title: "Like target",
+        excerpt: "A long enough excerpt for like test",
+        content: "A valid content body to test like toggling behavior end to end.",
+      });
+
+    const likeRes = await request(app)
+      .post(`/api/posts/${postRes.body.post.id}/likes/toggle`)
+      .set("Authorization", `Bearer ${registerRes.body.token}`);
+
+    expect(likeRes.status).toBe(200);
+    expect(likeRes.body.likesCount).toBe(1);
+
+    const unlikeRes = await request(app)
+      .post(`/api/posts/${postRes.body.post.id}/likes/toggle`)
+      .set("Authorization", `Bearer ${registerRes.body.token}`);
+
+    expect(unlikeRes.status).toBe(200);
+    expect(unlikeRes.body.likesCount).toBe(0);
+  });
 });
