@@ -26,6 +26,51 @@ describe("auth endpoints", () => {
     expect(loginRes.status).toBe(200);
     expect(loginRes.body.user.email).toBe("alice@example.com");
   });
+
+  it("rejects duplicate email registration", async () => {
+    await request(app).post("/api/auth/register").send({
+      name: "Alice",
+      email: "alice@example.com",
+      password: "secret123",
+    });
+
+    const duplicateRes = await request(app).post("/api/auth/register").send({
+      name: "Alice 2",
+      email: "alice@example.com",
+      password: "secret123",
+    });
+
+    expect(duplicateRes.status).toBe(409);
+    expect(duplicateRes.body.message).toBe("Email already in use");
+  });
+
+  it("rejects invalid login credentials", async () => {
+    await request(app).post("/api/auth/register").send({
+      name: "Alice",
+      email: "alice@example.com",
+      password: "secret123",
+    });
+
+    const badLogin = await request(app).post("/api/auth/login").send({
+      email: "alice@example.com",
+      password: "wrong-password",
+    });
+
+    expect(badLogin.status).toBe(401);
+    expect(badLogin.body.message).toBe("Invalid credentials");
+  });
+
+  it("returns validation details for malformed auth payload", async () => {
+    const response = await request(app).post("/api/auth/register").send({
+      name: "A",
+      email: "bad-email",
+      password: "123",
+    });
+
+    expect(response.status).toBe(422);
+    expect(response.body.message).toBe("Validation failed");
+    expect(Array.isArray(response.body.errors)).toBe(true);
+  });
 });
 
 describe("post endpoints", () => {
@@ -96,5 +141,47 @@ describe("post endpoints", () => {
       .send({ title: "Hacked title" });
 
     expect(updateRes.status).toBe(403);
+  });
+
+  it("rejects creating post without token", async () => {
+    const response = await request(app).post("/api/posts").send({
+      title: "No token",
+      excerpt: "This should fail due to missing auth token",
+      content: "Even valid content should fail without the bearer token present.",
+    });
+
+    expect(response.status).toBe(401);
+    expect(response.body.message).toContain("authorization header");
+  });
+
+  it("returns validation details for malformed post payload", async () => {
+    const registerRes = await request(app).post("/api/auth/register").send({
+      name: "Bob",
+      email: "bob@example.com",
+      password: "secret123",
+    });
+
+    const response = await request(app)
+      .post("/api/posts")
+      .set("Authorization", `Bearer ${registerRes.body.token}`)
+      .send({ title: "ab", excerpt: "short", content: "tiny" });
+
+    expect(response.status).toBe(422);
+    expect(response.body.message).toBe("Validation failed");
+    expect(Array.isArray(response.body.errors)).toBe(true);
+  });
+
+  it("returns 404 for unknown post id", async () => {
+    const response = await request(app).get("/api/posts/not-a-real-post-id");
+
+    expect(response.status).toBe(404);
+    expect(response.body.message).toBe("Post not found");
+  });
+
+  it("returns 404 for unknown route", async () => {
+    const response = await request(app).get("/api/unknown/route");
+
+    expect(response.status).toBe(404);
+    expect(response.body.message).toBe("Route not found");
   });
 });

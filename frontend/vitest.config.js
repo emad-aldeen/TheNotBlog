@@ -9,6 +9,12 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "html"],
       reportsDirectory: "coverage",
+      thresholds: {
+        lines: 30,
+        statements: 30,
+        functions: 40,
+        branches: 60,
+      },
     },
   },
 });
