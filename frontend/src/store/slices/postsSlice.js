@@ -1,10 +1,15 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import {
+  addComment as addCommentApi,
   createPost as createPostApi,
+  deleteComment as deleteCommentApi,
   deletePost as deletePostApi,
+  fetchCategoryStatsServerless,
+  fetchCategories,
   fetchMyPosts,
   fetchPostById,
   fetchPosts,
+  toggleLikeServerless,
   updatePost as updatePostApi,
 } from "../../lib/api";
 
@@ -25,6 +30,8 @@ const initialState = {
   posts: [],
   myPosts: [],
   currentPost: null,
+  categories: [],
+  categoryStats: [],
   loading: false,
   error: null,
   fieldErrors: {},
@@ -43,6 +50,16 @@ export const getPost = createAsyncThunk("posts/getPost", async (postId) => {
 export const getMyPosts = createAsyncThunk("posts/getMyPosts", async (token) => {
   const response = await fetchMyPosts(token);
   return response.posts;
+});
+
+export const getCategories = createAsyncThunk("posts/getCategories", async () => {
+  const response = await fetchCategories();
+  return response.categories;
+});
+
+export const getCategoryStats = createAsyncThunk("posts/getCategoryStats", async () => {
+  const response = await fetchCategoryStatsServerless();
+  return response.categories;
 });
 
 export const createPost = createAsyncThunk(
@@ -80,6 +97,41 @@ export const deletePost = createAsyncThunk("posts/deletePost", async ({ token, p
   return postId;
 });
 
+export const addComment = createAsyncThunk(
+  "posts/addComment",
+  async ({ token, postId, content }, { rejectWithValue }) => {
+    try {
+      const response = await addCommentApi(token, postId, { content });
+      return { postId, comment: response.comment };
+    } catch (error) {
+      return rejectWithValue({
+        message: error.message || "Failed to add comment",
+        fieldErrors: parseFieldErrors(error.details),
+      });
+    }
+  },
+);
+
+export const removeComment = createAsyncThunk(
+  "posts/removeComment",
+  async ({ token, postId, commentId }) => {
+    await deleteCommentApi(token, postId, commentId);
+    return { postId, commentId };
+  },
+);
+
+export const toggleLike = createAsyncThunk(
+  "posts/toggleLike",
+  async ({ token, postId }, { rejectWithValue }) => {
+    try {
+      const response = await toggleLikeServerless(token, postId);
+      return { postId, ...response };
+    } catch (error) {
+      return rejectWithValue({ message: error.message || "Failed to toggle like" });
+    }
+  },
+);
+
 const postsSlice = createSlice({
   name: "posts",
   initialState,
@@ -108,6 +160,12 @@ const postsSlice = createSlice({
       .addCase(getMyPosts.fulfilled, (state, action) => {
         state.myPosts = action.payload;
       })
+      .addCase(getCategories.fulfilled, (state, action) => {
+        state.categories = action.payload;
+      })
+      .addCase(getCategoryStats.fulfilled, (state, action) => {
+        state.categoryStats = action.payload;
+      })
       .addCase(createPost.fulfilled, (state, action) => {
         state.error = null;
         state.fieldErrors = {};
@@ -135,12 +193,53 @@ const postsSlice = createSlice({
         state.myPosts = state.myPosts.filter((post) => post.id !== action.payload);
         state.posts = state.posts.filter((post) => post.id !== action.payload);
       })
+      .addCase(addComment.fulfilled, (state, action) => {
+        state.error = null;
+        state.fieldErrors = {};
+        if (state.currentPost?.id === action.payload.postId) {
+          const comments = state.currentPost.comments || [];
+          state.currentPost.comments = [...comments, action.payload.comment];
+        }
+      })
+      .addCase(addComment.rejected, (state, action) => {
+        state.error = action.payload?.message || action.error.message || "Failed to add comment";
+        state.fieldErrors = action.payload?.fieldErrors || {};
+      })
+      .addCase(removeComment.fulfilled, (state, action) => {
+        if (state.currentPost?.id === action.payload.postId) {
+          state.currentPost.comments = (state.currentPost.comments || []).filter(
+            (comment) => comment.id !== action.payload.commentId,
+          );
+        }
+      })
+      .addCase(toggleLike.fulfilled, (state, action) => {
+        const applyLikeState = (post) => {
+          if (!post || post.id !== action.payload.postId) {
+            return post;
+          }
+
+          return {
+            ...post,
+            likesCount: action.payload.likesCount,
+            likedByCurrentUser: action.payload.liked,
+          };
+        };
+
+        state.posts = state.posts.map(applyLikeState);
+        state.myPosts = state.myPosts.map(applyLikeState);
+        state.currentPost = applyLikeState(state.currentPost);
+      })
+      .addCase(toggleLike.rejected, (state, action) => {
+        state.error = action.payload?.message || action.error.message || "Failed to toggle like";
+      })
       .addMatcher(
         (action) =>
           action.type.startsWith("posts/") &&
           action.type.endsWith("/rejected") &&
           action.type !== "posts/createPost/rejected" &&
-          action.type !== "posts/updatePost/rejected",
+          action.type !== "posts/updatePost/rejected" &&
+          action.type !== "posts/addComment/rejected" &&
+          action.type !== "posts/toggleLike/rejected",
         (state, action) => {
           state.error = action.error.message || "Post operation failed";
           state.loading = false;

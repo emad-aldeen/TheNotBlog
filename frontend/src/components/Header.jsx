@@ -28,7 +28,12 @@ export default function Header() {
               </button>
             </>
           ) : (
-            <span className="muted">Guest</span>
+            <>
+              <span className="muted">Guest</span>
+              <Link href="/" className="button ghost">
+                Login
+              </Link>
+            </>
           )}
         </div>
       </div>

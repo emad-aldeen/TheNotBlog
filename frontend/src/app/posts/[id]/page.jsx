@@ -1,15 +1,23 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useDispatch, useSelector } from "react-redux";
 import Header from "../../../components/Header";
-import { clearCurrentPost, getPost } from "../../../store/slices/postsSlice";
+import {
+  addComment,
+  clearCurrentPost,
+  getPost,
+  removeComment,
+  toggleLike,
+} from "../../../store/slices/postsSlice";
 
 export default function PostDetailsPage({ params }) {
   const dispatch = useDispatch();
-  const { currentPost, error } = useSelector((state) => state.posts);
-  const { user } = useSelector((state) => state.auth);
+  const { currentPost, error, fieldErrors } = useSelector((state) => state.posts);
+  const { user, token } = useSelector((state) => state.auth);
+  const [commentContent, setCommentContent] = useState("");
+  const likedByCurrentUser = Boolean(user && (currentPost?.likedBy || []).includes(user.id));
 
   useEffect(() => {
     dispatch(getPost(params.id));
@@ -18,6 +26,37 @@ export default function PostDetailsPage({ params }) {
       dispatch(clearCurrentPost());
     };
   }, [dispatch, params.id]);
+
+  const onLike = async () => {
+    if (!token) {
+      return;
+    }
+
+    await dispatch(toggleLike({ token, postId: params.id }));
+  };
+
+  const onAddComment = async (event) => {
+    event.preventDefault();
+    if (!token || !commentContent.trim()) {
+      return;
+    }
+
+    const action = await dispatch(
+      addComment({ token, postId: params.id, content: commentContent.trim() }),
+    );
+
+    if (action.meta.requestStatus === "fulfilled") {
+      setCommentContent("");
+    }
+  };
+
+  const onDeleteComment = async (commentId) => {
+    if (!token) {
+      return;
+    }
+
+    await dispatch(removeComment({ token, postId: params.id, commentId }));
+  };
 
   return (
     <main>
@@ -38,7 +77,59 @@ export default function PostDetailsPage({ params }) {
                 ? user.name
                 : currentPost.authorName}
             </p>
+            <p className="muted">Category: {currentPost.category || "Uncategorized"}</p>
             <p>{currentPost.content}</p>
+
+            <div className="row" style={{ marginTop: "1rem" }}>
+              <button className="ghost" onClick={onLike} disabled={!token}>
+                {likedByCurrentUser ? "Unlike" : "Like"} ({currentPost.likesCount || 0})
+              </button>
+              {!token && <span className="muted">Login to like and comment.</span>}
+            </div>
+
+            <section style={{ marginTop: "1rem" }}>
+              <h3>Comments</h3>
+              {(currentPost.comments || []).length === 0 && <p className="muted">No comments yet.</p>}
+
+              {(currentPost.comments || []).map((comment) => {
+                const canDelete =
+                  user && (comment.authorId === user.id || currentPost.authorId === user.id);
+
+                return (
+                  <article key={comment.id} className="card" style={{ boxShadow: "none", border: "1px solid #edf0f4" }}>
+                    <p style={{ marginTop: 0 }}>{comment.content}</p>
+                    <p className="muted" style={{ marginBottom: 0 }}>
+                      by {comment.authorName} at {new Date(comment.createdAt).toLocaleString()}
+                    </p>
+                    {canDelete && (
+                      <div className="row" style={{ marginTop: "0.5rem" }}>
+                        <button className="danger" onClick={() => onDeleteComment(comment.id)}>
+                          Delete Comment
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+
+              {token && (
+                <form onSubmit={onAddComment} className="grid" style={{ marginTop: "1rem" }}>
+                  <textarea
+                    rows={4}
+                    placeholder="Write a comment"
+                    value={commentContent}
+                    onChange={(event) => setCommentContent(event.target.value)}
+                    required
+                  />
+                  {fieldErrors.content && <p style={{ color: "#d62828", margin: 0 }}>{fieldErrors.content}</p>}
+                  <div className="row">
+                    <button className="primary" type="submit">
+                      Add Comment
+                    </button>
+                  </div>
+                </form>
+              )}
+            </section>
           </article>
         )}
       </section>
