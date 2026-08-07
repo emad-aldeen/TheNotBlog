@@ -8,6 +8,15 @@ const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, "../../data");
 const DATA_FILE = path.join(DATA_DIR, "store.json");
 
+function sanitizeCategory(category) {
+  if (typeof category !== "string") {
+    return undefined;
+  }
+
+  const normalized = category.trim();
+  return normalized.length > 0 ? normalized : undefined;
+}
+
 class DataStore {
   constructor() {
     this.users = [];
@@ -28,9 +37,34 @@ class DataStore {
 
       const raw = fs.readFileSync(DATA_FILE, "utf-8");
       const parsed = JSON.parse(raw);
+      const canonicalCategories = new Map();
 
       this.users = Array.isArray(parsed.users) ? parsed.users : [];
-      this.posts = Array.isArray(parsed.posts) ? parsed.posts : [];
+      this.posts = Array.isArray(parsed.posts)
+        ? parsed.posts.map((post) => {
+            const { category: rawCategory, ...rest } = post;
+            const sanitizedCategory = sanitizeCategory(rawCategory);
+            let canonicalCategory;
+
+            if (sanitizedCategory) {
+              const key = sanitizedCategory.toLowerCase();
+              canonicalCategory = canonicalCategories.get(key) || sanitizedCategory;
+              canonicalCategories.set(key, canonicalCategory);
+            }
+
+            return {
+              ...rest,
+              ...(canonicalCategory ? { category: canonicalCategory } : {}),
+              comments: Array.isArray(post.comments) ? post.comments : [],
+              likedBy: Array.isArray(post.likedBy) ? post.likedBy : [],
+              likesCount: Array.isArray(post.likedBy)
+                ? post.likedBy.length
+                : typeof post.likesCount === "number"
+                  ? post.likesCount
+                  : 0,
+            };
+          })
+        : [];
     } catch (_error) {
       this.users = [];
       this.posts = [];
@@ -73,11 +107,16 @@ class DataStore {
   }
 
   createPost(post) {
+    const category = this.resolveCategory(post.category);
     const newPost = {
       id: uuidv4(),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
+      comments: [],
+      likedBy: [],
+      likesCount: 0,
       ...post,
+      ...(category ? { category } : {}),
     };
     this.posts.push(newPost);
     this.save();
@@ -90,7 +129,18 @@ class DataStore {
       return null;
     }
 
-    Object.assign(post, updates, { updatedAt: new Date().toISOString() });
+    const nextUpdates = { ...updates };
+    if (Object.prototype.hasOwnProperty.call(nextUpdates, "category")) {
+      const resolved = this.resolveCategory(nextUpdates.category);
+      if (resolved) {
+        nextUpdates.category = resolved;
+      } else {
+        delete nextUpdates.category;
+        delete post.category;
+      }
+    }
+
+    Object.assign(post, nextUpdates, { updatedAt: new Date().toISOString() });
     this.save();
     return post;
   }
@@ -118,6 +168,98 @@ class DataStore {
     return this.posts
       .filter((post) => post.authorId === authorId)
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }
+
+  listCategories() {
+    const uniqueCategories = new Map();
+
+    this.posts.forEach((post) => {
+      const category = sanitizeCategory(post.category);
+      if (!category) {
+        return;
+      }
+
+      const key = category.toLowerCase();
+      if (!uniqueCategories.has(key)) {
+        uniqueCategories.set(key, category);
+      }
+    });
+
+    return [...uniqueCategories.values()].sort((a, b) => a.localeCompare(b));
+  }
+
+  resolveCategory(category) {
+    const sanitizedCategory = sanitizeCategory(category);
+    if (!sanitizedCategory) {
+      return undefined;
+    }
+
+    const existingCategory = this.listCategories().find(
+      (item) => item.toLowerCase() === sanitizedCategory.toLowerCase(),
+    );
+
+    return existingCategory || sanitizedCategory;
+  }
+
+  addComment(postId, comment) {
+    const post = this.getPostById(postId);
+    if (!post) {
+      return null;
+    }
+
+    const newComment = {
+      id: uuidv4(),
+      createdAt: new Date().toISOString(),
+      ...comment,
+    };
+
+    post.comments = post.comments || [];
+    post.comments.push(newComment);
+    post.updatedAt = new Date().toISOString();
+    this.save();
+    return newComment;
+  }
+
+  deleteComment(postId, commentId) {
+    const post = this.getPostById(postId);
+    if (!post) {
+      return null;
+    }
+
+    const index = (post.comments || []).findIndex((comment) => comment.id === commentId);
+    if (index === -1) {
+      return false;
+    }
+
+    post.comments.splice(index, 1);
+    post.updatedAt = new Date().toISOString();
+    this.save();
+    return true;
+  }
+
+  toggleLike(postId, userId) {
+    const post = this.getPostById(postId);
+    if (!post) {
+      return null;
+    }
+
+    post.likedBy = post.likedBy || [];
+    const likeIndex = post.likedBy.indexOf(userId);
+
+    if (likeIndex === -1) {
+      post.likedBy.push(userId);
+    } else {
+      post.likedBy.splice(likeIndex, 1);
+    }
+
+    post.likesCount = post.likedBy.length;
+    post.updatedAt = new Date().toISOString();
+    this.save();
+
+    return {
+      likesCount: post.likesCount,
+      liked: likeIndex === -1,
+    };
   }
 
   reset() {

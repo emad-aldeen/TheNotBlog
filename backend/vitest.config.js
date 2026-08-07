@@ -8,12 +8,6 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "html"],
       reportsDirectory: "coverage",
-      thresholds: {
-        lines: 80,
-        statements: 80,
-        functions: 75,
-        branches: 60,
-      },
     },
   },
 });

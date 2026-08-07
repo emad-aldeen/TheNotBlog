@@ -53,6 +53,7 @@ main {
 }
 
 input,
+select,
 textarea {
   width: 100%;
   padding: 0.7rem 0.8rem;
@@ -62,12 +63,17 @@ textarea {
 }
 
 input:focus,
+select:focus,
 textarea:focus {
   outline: 2px solid var(--ring);
   border-color: var(--primary);
 }
 
-button {
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: none;
   border-radius: 10px;
   padding: 0.65rem 1rem;
@@ -76,21 +82,25 @@ button {
   transition: 150ms ease;
 }
 
-button.primary {
+button.primary,
+.button.primary {
   background: var(--primary);
   color: #fff;
 }
 
-button.primary:hover {
+button.primary:hover,
+.button.primary:hover {
   background: var(--primary-dark);
 }
 
-button.danger {
+button.danger,
+.button.danger {
   background: #fff1f1;
   color: var(--danger);
 }
 
-button.ghost {
+button.ghost,
+.button.ghost {
   background: #edf6f9;
   color: #0a5760;
 }

@@ -4,18 +4,25 @@ import { useEffect, useState } from "react";
 import Header from "../../components/Header";
 import PostForm from "../../components/PostForm";
 import { useDispatch, useSelector } from "react-redux";
-import { createPost, deletePost, getMyPosts, updatePost } from "../../store/slices/postsSlice";
+import {
+  createPost,
+  deletePost,
+  getCategories,
+  getMyPosts,
+  updatePost,
+} from "../../store/slices/postsSlice";
 
 export default function DashboardPage() {
   const dispatch = useDispatch();
   const { user, token } = useSelector((state) => state.auth);
-  const { myPosts, error, fieldErrors } = useSelector((state) => state.posts);
+  const { myPosts, error, fieldErrors, categories } = useSelector((state) => state.posts);
   const [editing, setEditing] = useState(null);
 
   useEffect(() => {
     if (token) {
       dispatch(getMyPosts(token));
     }
+    dispatch(getCategories());
   }, [dispatch, token]);
 
   if (!user || !token) {
@@ -32,7 +39,13 @@ export default function DashboardPage() {
 
   const onCreate = async (form) => {
     const action = await dispatch(createPost({ token, data: form }));
-    return action.meta.requestStatus === "fulfilled";
+    const isSuccess = action.meta.requestStatus === "fulfilled";
+
+    if (isSuccess) {
+      dispatch(getCategories());
+    }
+
+    return isSuccess;
   };
 
   const onUpdate = async (form) => {
@@ -44,6 +57,7 @@ export default function DashboardPage() {
 
     if (isSuccess) {
       setEditing(null);
+      dispatch(getCategories());
     }
 
     return isSuccess;
@@ -61,6 +75,7 @@ export default function DashboardPage() {
         <h2>{editing ? "Edit Post" : "Create Post"}</h2>
         <PostForm
           initialValue={editing}
+          categories={categories}
           onSubmit={editing ? onUpdate : onCreate}
           submitText={editing ? "Update Post" : "Create Post"}
           onCancel={editing ? () => setEditing(null) : undefined}
@@ -68,6 +83,11 @@ export default function DashboardPage() {
         />
         {error && Object.keys(fieldErrors).length === 0 && (
           <p style={{ color: "#d62828" }}>{error}</p>
+        )}
+        {categories.length > 0 && (
+          <p className="muted" style={{ marginTop: "0.6rem" }}>
+            Existing categories: {categories.join(", ")}
+          </p>
         )}
       </section>
 
