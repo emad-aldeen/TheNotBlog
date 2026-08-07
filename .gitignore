@@ -1,0 +1,11 @@
+node_modules
+.nyc_output
+coverage
+.env
+.env.*
+!.env.example
+.next
+dist
+.DS_Store
+*.log
+backend/data/store.json
