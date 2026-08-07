@@ -33,6 +33,23 @@ This repository contains a full-stack blogging platform:
 - `npm run test:coverage`
 - `npm run build`
 
+## Additional Features
+
+- Categories for posts (create/edit/list)
+- Comments on post details (add/delete with ownership checks)
+- Likes for posts (toggle)
+
+### Serverless Functions
+
+The app uses Next.js serverless routes for selected backend functionality:
+
+- `GET /api/serverless/categories`
+- `POST /api/serverless/posts/:postId/like`
+
+Set this environment variable for frontend server runtime when needed:
+
+- `BACKEND_API_URL=http://localhost:4000/api`
+
 ## Docker Deployment
 
 Run the full stack (frontend + backend) with one command:
